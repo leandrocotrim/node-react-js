@@ -1,0 +1,9 @@
+/** @type {import('jest').Config} */
+module.exports = {
+  displayName: 'shared',
+  testEnvironment: 'node',
+  testMatch: ['<rootDir>/__tests__/**/*.test.js'],
+  transform: {
+    '^.+\\.js$': ['babel-jest', { rootMode: 'upward' }],
+  },
+};

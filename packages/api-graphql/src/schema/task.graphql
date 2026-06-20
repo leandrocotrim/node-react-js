@@ -1,0 +1,72 @@
+"Possible priority levels for a task"
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+"A task on a kanban board column"
+type Task {
+  id: ID!
+  title: String!
+  description: String
+  priority: Priority!
+  dueDate: DateTime
+  tags: [String!]!
+  columnId: ID!
+  "The user this task is assigned to, loaded via DataLoader (no N+1)"
+  assignee: User
+  createdAt: DateTime!
+  updatedAt: DateTime!
+  "Computed field: true when dueDate is in the past"
+  isOverdue: Boolean!
+}
+
+input CreateTaskInput {
+  title: String!
+  description: String
+  columnId: ID!
+  assigneeId: ID
+  priority: Priority = MEDIUM
+  dueDate: DateTime
+  tags: [String!] = []
+}
+
+input UpdateTaskInput {
+  title: String
+  description: String
+  columnId: ID
+  assigneeId: ID
+  priority: Priority
+  dueDate: DateTime
+  tags: [String!]
+}
+
+type TaskPage {
+  items: [Task!]!
+  total: Int!
+  page: Int!
+  limit: Int!
+}
+
+extend type Query {
+  "List tasks with optional filters and pagination"
+  tasks(columnId: ID, assigneeId: ID, priority: Priority, page: Int = 1, limit: Int = 20): TaskPage!
+  "Fetch a single task by ID"
+  task(id: ID!): Task
+}
+
+extend type Mutation {
+  "Create a new task on a column"
+  createTask(input: CreateTaskInput!): Task!
+  "Update an existing task"
+  updateTask(id: ID!, input: UpdateTaskInput!): Task!
+  "Delete a task"
+  deleteTask(id: ID!): Boolean!
+}
+
+extend type Subscription {
+  "Emitted when any task on a given board changes"
+  taskUpdated(boardId: ID!): Task!
+}

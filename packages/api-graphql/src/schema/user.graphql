@@ -1,0 +1,15 @@
+"A registered user of the task board"
+type User {
+  id: ID!
+  name: String!
+  email: String!
+  role: String!
+  createdAt: DateTime!
+}
+
+extend type Query {
+  "Get the authenticated user"
+  me: User
+  "Get a user by ID (admin only)"
+  user(id: ID!): User
+}

@@ -1,0 +1,136 @@
+image: node:20-alpine
+
+variables:
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: '/certs'
+  REGISTRY: $CI_REGISTRY
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+
+stages:
+  - lint
+  - test
+  - build
+  - deploy-staging
+  - deploy-production
+
+# ── Cache node_modules across jobs ──────────────────────────────────────────
+.node_cache: &node_cache
+  cache:
+    key:
+      files:
+        - package-lock.json
+    paths:
+      - node_modules/
+      - packages/*/node_modules/
+
+# ── Install deps once ────────────────────────────────────────────────────────
+install:
+  stage: .pre
+  <<: *node_cache
+  script:
+    - npm ci
+
+# ── Stage 1: Lint — fail fast before running tests ───────────────────────────
+lint:
+  stage: lint
+  <<: *node_cache
+  script:
+    - npm run lint
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH =~ /^(main|develop)$/'
+
+# ── Stage 2: Test ─────────────────────────────────────────────────────────────
+test:shared:
+  stage: test
+  <<: *node_cache
+  script:
+    - npm test --workspace=@taskboard/shared -- --coverage --coverageReporters=text-summary
+  coverage: '/Lines\s*:\s*(\d+\.?\d*)%/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: packages/shared/coverage/cobertura-coverage.xml
+    expire_in: 1 week
+
+test:api-rest:
+  stage: test
+  <<: *node_cache
+  script:
+    - npm test --workspace=@taskboard/api-rest -- --coverage --coverageReporters=text-summary
+  coverage: '/Lines\s*:\s*(\d+\.?\d*)%/'
+  artifacts:
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: packages/api-rest/coverage/cobertura-coverage.xml
+    expire_in: 1 week
+
+test:api-graphql:
+  stage: test
+  <<: *node_cache
+  script:
+    - npm test --workspace=@taskboard/api-graphql -- --coverage --coverageReporters=text-summary
+  coverage: '/Lines\s*:\s*(\d+\.?\d*)%/'
+
+test:frontend:
+  stage: test
+  <<: *node_cache
+  script:
+    - npm test --workspace=@taskboard/frontend -- --coverage --coverageReporters=text-summary
+
+# ── Stage 3: Build Docker images ─────────────────────────────────────────────
+.build_docker: &build_docker
+  stage: build
+  image: docker:24
+  services:
+    - docker:24-dind
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  rules:
+    - if: '$CI_COMMIT_BRANCH =~ /^(main|develop)$/'
+
+build:api-rest:
+  <<: *build_docker
+  script:
+    - docker build -f packages/api-rest/Dockerfile -t $REGISTRY/api-rest:$IMAGE_TAG -t $REGISTRY/api-rest:latest .
+    - docker push $REGISTRY/api-rest:$IMAGE_TAG
+    - docker push $REGISTRY/api-rest:latest
+
+build:api-graphql:
+  <<: *build_docker
+  script:
+    - docker build -f packages/api-graphql/Dockerfile -t $REGISTRY/api-graphql:$IMAGE_TAG -t $REGISTRY/api-graphql:latest .
+    - docker push $REGISTRY/api-graphql:$IMAGE_TAG
+    - docker push $REGISTRY/api-graphql:latest
+
+build:frontend:
+  <<: *build_docker
+  script:
+    - docker build -f packages/frontend/Dockerfile -t $REGISTRY/frontend:$IMAGE_TAG -t $REGISTRY/frontend:latest .
+    - docker push $REGISTRY/frontend:$IMAGE_TAG
+    - docker push $REGISTRY/frontend:latest
+
+# ── Stage 4: Deploy staging (auto on develop branch) ─────────────────────────
+deploy:staging:
+  stage: deploy-staging
+  environment:
+    name: staging
+    url: https://staging.taskboard.example.com
+  script:
+    - echo "Deploy $IMAGE_TAG to staging (replace with kubectl/docker-compose/PaaS command)"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "develop"'
+
+# ── Stage 5: Deploy production (manual gate) ─────────────────────────────────
+deploy:production:
+  stage: deploy-production
+  environment:
+    name: production
+    url: https://taskboard.example.com
+  script:
+    - echo "Deploy $IMAGE_TAG to production"
+  when: manual
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'

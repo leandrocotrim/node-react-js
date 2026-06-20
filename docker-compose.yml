@@ -1,0 +1,75 @@
+version: '3.9'
+
+# 12-factor Factor X: dev/prod parity — same topology locally as in production
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: taskboard
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api-rest:
+    build:
+      context: .
+      dockerfile: packages/api-rest/Dockerfile
+    ports:
+      - '3001:3001'
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/taskboard
+      JWT_SECRET: ${JWT_SECRET:-dev-secret}
+      API_REST_PORT: 3001
+      SENTRY_DSN: ${SENTRY_DSN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:3001/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  api-graphql:
+    build:
+      context: .
+      dockerfile: packages/api-graphql/Dockerfile
+    ports:
+      - '4001:4001'
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://postgres:postgres@postgres:5432/taskboard
+      JWT_SECRET: ${JWT_SECRET:-dev-secret}
+      API_GRAPHQL_PORT: 4001
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: .
+      dockerfile: packages/frontend/Dockerfile
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_REST_URL: http://localhost:3001/api/v1
+      NEXT_PUBLIC_API_GRAPHQL_URL: http://localhost:4001/graphql
+      NEXT_PUBLIC_API_GRAPHQL_WS_URL: ws://localhost:4001/graphql
+      API_REST_URL: http://api-rest:3001
+    depends_on:
+      - api-rest
+      - api-graphql
+
+volumes:
+  postgres_data:

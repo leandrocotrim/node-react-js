@@ -1,0 +1,41 @@
+"A kanban board containing columns"
+type Board {
+  id: ID!
+  title: String!
+  ownerId: ID!
+  owner: User
+  columns: [Column!]!
+  createdAt: DateTime!
+  updatedAt: DateTime!
+}
+
+"A column within a board (e.g. Todo, In Progress, Done)"
+type Column {
+  id: ID!
+  title: String!
+  position: Int!
+  boardId: ID!
+  tasks: [Task!]!
+  createdAt: DateTime!
+}
+
+input CreateBoardInput {
+  title: String!
+}
+
+input UpdateBoardInput {
+  title: String
+}
+
+extend type Query {
+  "List boards owned by the authenticated user"
+  boards: [Board!]!
+  "Fetch a single board with its columns and tasks"
+  board(id: ID!): Board
+}
+
+extend type Mutation {
+  createBoard(input: CreateBoardInput!): Board!
+  updateBoard(id: ID!, input: UpdateBoardInput!): Board!
+  deleteBoard(id: ID!): Boolean!
+}

@@ -1,0 +1,17 @@
+"ISO-8601 DateTime string"
+scalar DateTime
+
+"UUID v4 string"
+scalar UUID
+
+type Query {
+  _empty: String
+}
+
+type Mutation {
+  _empty: String
+}
+
+type Subscription {
+  _empty: String
+}
